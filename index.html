@@ -1,0 +1,87 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>yt-live v2 — Stream Preflight Planner</title>
+<style>
+:root{--bg:#0b0f17;--card:#141b29;--ink:#eef2f8;--mut:#9fb0c3;--acc:#ff4d4d;--ok:#37d99a;--warn:#ffb84d;--line:#26334a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#2a1420,var(--bg));color:var(--ink)}
+main{max-width:1040px;margin:auto;padding:28px 18px 60px}h1{font-size:clamp(28px,5vw,46px);margin:.1em 0}.sub{color:var(--mut);max-width:720px;line-height:1.55}
+.badge{display:inline-block;background:#2a1420;color:#ff8a8a;border:1px solid #5a2430;padding:4px 10px;border-radius:999px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}label{display:block;color:var(--mut);font-size:14px;margin:12px 0 5px}
+input,select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#0d1320;color:var(--ink);font-size:16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.row span{color:var(--mut)}
+.warn{color:var(--warn)}.ok{color:var(--ok)}button{background:var(--acc);color:#fff;border:0;padding:12px 16px;border-radius:11px;font-weight:700;cursor:pointer;width:100%;margin-top:14px}
+pre{white-space:pre-wrap;background:#0d1320;border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;font-size:13px;line-height:1.5}
+.check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;line-height:1.45}.check input{width:auto;margin-top:3px}footer{color:var(--mut);margin-top:26px;line-height:1.6}
+</style></head><body><main>
+<span class="badge">yt-live v2 · Unfinished Business update</span>
+<h1>Stream Preflight Planner</h1>
+<p class="sub">yt-live used to be just a workflow and a video file: press run and hope. v2 adds the missing planning layer — estimate loops, data and runner time, sanity-check your settings, and generate a safer workflow before you ever go live. Everything runs locally in your browser; no stream key is asked for, stored, or sent anywhere.</p>
+<div class="grid">
+<section class="card"><h2>1 · Your loop</h2>
+<label>Video length (seconds)</label><input id="dur" type="number" min="1" value="60">
+<label>Planned stream length (hours)</label><input id="hrs" type="number" min="0.1" step="0.5" value="2">
+<label>Resolution</label><select id="res"><option value="2500">720x1280 portrait</option><option value="4500" selected>1080x1920 portrait</option><option value="6000">1920x1080 landscape</option></select>
+<label>Frame rate</label><select id="fps"><option>24</option><option selected>30</option><option>60</option></select>
+<label>Video bitrate (kbps)</label><input id="br" type="number" min="500" step="100" value="4500">
+</section>
+<section class="card"><h2>2 · What it will cost you</h2>
+<div class="row"><span>Loop repeats</span><b id="loops">-</b></div>
+<div class="row"><span>Upload data</span><b id="data">-</b></div>
+<div class="row"><span>Runner minutes (est.)</span><b id="mins">-</b></div>
+<div class="row"><span>Recommended bitrate</span><b id="rec">-</b></div>
+<p id="verdict" class="ok"></p>
+<p class="sub" style="font-size:14px">Estimates only. GitHub Actions minutes and YouTube live policies apply — a long unattended loop can hit platform limits. Short, attended, original-content streams are the safe use.</p>
+</section>
+<section class="card"><h2>3 · Safety checklist</h2><div id="checks"></div>
+<p id="ready" class="warn">Complete the checklist to unlock the workflow generator.</p>
+<button id="gen" disabled style="opacity:.45">Generate safer workflow YAML</button>
+</section>
+</div>
+<section class="card" style="margin-top:16px"><h2>Generated workflow (key stays in GitHub Secrets)</h2>
+<pre id="out">Your workflow will appear here. It reads the stream key only from the YOUTUBE_STREAM_KEY secret, caps runtime, and stops instead of looping forever.</pre></section>
+<footer>Built as the next version of <b>basak-works/yt-live</b> (started Nov 2026). Only stream content you own or have rights to broadcast. Never commit your stream key.</footer>
+</main><script>
+const $=id=>document.getElementById(id);
+const items=["I own this video or have rights to broadcast it","My stream key is only in GitHub Secrets, never in code","I will attend the stream and can stop it anytime","Planned length respects GitHub Actions and YouTube limits"];
+$("checks").innerHTML=items.map((t,i)=>'<label class="check"><input type="checkbox" id="c'+i+'"><span>'+t+'</span></label>').join("");
+function calc(){
+ const dur=Math.max(1,+$("dur").value||1),hrs=Math.max(.1,+$("hrs").value||1),br=Math.max(100,+$("br").value||1000),fps=+$("fps").value,recBase=+$("res").value;
+ const rec=Math.round(recBase*(fps===60?1.5:fps===24?.85:1)/100)*100;
+ $("loops").textContent=Math.ceil(hrs*3600/dur).toLocaleString();
+ $("data").textContent=(br*1000*hrs*3600/8/1e9).toFixed(2)+" GB";
+ $("mins").textContent=Math.ceil(hrs*60*1.05).toLocaleString()+" min";
+ $("rec").textContent=rec.toLocaleString()+" kbps";
+ const v=$("verdict");
+ if(br>rec*1.4){v.textContent="Warning: bitrate far above recommended — wasted data, buffering risk.";v.className="warn"}
+ else if(br<rec*.5){v.textContent="Warning: bitrate low for this resolution — picture will look soft.";v.className="warn"}
+ else{v.textContent="Settings look balanced for this resolution and frame rate.";v.className="ok"}
+ const done=items.every((_,i)=>$("c"+i).checked);
+ $("gen").disabled=!done;$("gen").style.opacity=done?1:.45;
+ $("ready").textContent=done?"Ready — generate your workflow below.":"Complete the checklist to unlock the workflow generator.";
+ $("ready").className=done?"ok":"warn";
+}
+document.addEventListener("input",calc);calc();
+$("gen").onclick=()=>{
+ const hrs=Math.min(5,Math.max(.1,+$("hrs").value||1)),br=+$("br").value,fps=+$("fps").value;
+ $("out").textContent=[
+"name: yt-live (manual, capped)",
+"on: workflow_dispatch",
+"jobs:",
+"  stream:",
+"    runs-on: ubuntu-latest",
+"    timeout-minutes: "+(Math.ceil(hrs*60)+10),
+"    steps:",
+"      - uses: actions/checkout@v4",
+"      - name: Install FFmpeg",
+"        run: sudo apt-get update && sudo apt-get install -y ffmpeg",
+"      - name: Stream loop (attended, original content only)",
+"        env:",
+"          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}",
+"        run: |",
+"          ffmpeg -re -stream_loop -1 -i video.mp4 \\",
+"            -c:v libx264 -preset veryfast -b:v "+br+"k -r "+fps+" \\",
+"            -c:a aac -b:a 128k -f flv \\",
+'            "rtmp://a.rtmp.youtube.com/live2/$YOUTUBE_STREAM_KEY"'
+].join("\n");
+};
+</script></body></html>
